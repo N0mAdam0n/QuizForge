@@ -398,6 +398,10 @@ const loadMoreQuestions = async (): Promise<boolean> => {
       offset: questionSet.value.next_offset,
     }
     if (questionSet.value.mode === 'type') query.q_type = selectedType.value
+    if (questionSet.value.mode === 'range') {
+      query.start_number = rangeStart.value
+      query.end_number = rangeEnd.value
+    }
     const nextSet = await $api<PracticeQuestionSet>('/practice/questions', { query })
     questionSet.value = {
       ...nextSet,
