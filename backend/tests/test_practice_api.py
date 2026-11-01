@@ -553,3 +553,48 @@ def test_multiple_choice_rejects_non_string_option_ids():
         answer=json.dumps({"kind": "multiple_choice", "correct": ["a"]}),
     )
     assert _grade_answer(question, [{"unexpected": "object"}]) == (False, 0.0, False)
+
+
+@pytest.mark.asyncio
+async def test_pagination_next_offset_counts_skipped_rows_across_batches(
+    client, db_session, practice_context
+):
+    ctx = practice_context
+    bank = await _seed_bank(db_session, ctx["user"])
+    good = {"kind": "single_choice", "correct": "a"}
+    bad = {"kind": "legacy_unresolved"}
+    # limit=2 -> first batch reads 3 rows; two unusable rows force a second batch.
+    answers = [good, bad, bad, good, good, good]
+    questions = [
+        await _seed_question(
+            db_session,
+            subject=ctx["subject"],
+            user=ctx["user"],
+            answer=answer,
+            import_task=bank,
+        )
+        for answer in answers
+    ]
+    params = {
+        "subject_id": ctx["subject"].id,
+        "scope": "shared",
+        "import_task_id": bank.id,
+        "mode": "sequential",
+        "limit": 2,
+    }
+    seen: list[int] = []
+    offset = 0
+    for _ in range(5):
+        page = await client.get(
+            f"{API}/questions",
+            params={**params, "offset": offset},
+            headers=_auth(ctx["user"]),
+        )
+        assert page.status_code == 200, page.text
+        body = page.json()
+        seen.extend(item["id"] for item in body["questions"])
+        if not body["has_more"]:
+            break
+        offset = body["next_offset"]
+    expected = [q.id for q, a in zip(questions, answers) if a is good]
+    assert seen == expected

@@ -683,9 +683,12 @@ async def read_practice_questions(
                     next_offset += index
                     break
                 questions.append(safe)
-            if has_more or len(rows) < limit + 1:
-                if not has_more:
-                    next_offset += len(rows)
+            if has_more:
+                break
+            # Count every consumed row (including skipped unusable ones) so the
+            # next page starts after this batch, not back inside it.
+            next_offset += len(rows)
+            if len(rows) < query_limit:
                 break
             query_offset += len(rows)
     return PracticeQuestionSet(
